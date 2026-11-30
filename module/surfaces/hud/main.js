@@ -44,7 +44,7 @@ function updateMotion(){
   if(!motionAllowed(true)){stopMotion();return;}
   if(!allowed)for(const row of rows.values())row.pendingMotion=null;
   for(const row of rows.values())if(row.pendingMotion){const action=row.pendingMotion;row.pendingMotion=null;motionPlayer.play(action,row);return;}
-  const count=store.state.groups[0].timerIds.length;
+  const count=rows.size;
   const rare=rareScheduler.next(!motionPlayer.active&&!hovering&&!$('hud').contains(document.activeElement)&&store.state.style.easterEggs!==false&&count>=2&&count<=4&&rareRows(true).length>=2&&rareRows().length>0);
   if(rare){playRare(rare);return;}
   if(allowed&&!motionPlayer.active&&Date.now()-lastBreath>=5000){
@@ -175,22 +175,23 @@ function render() {
   root.style.setProperty('--time-size', `${style.timeSize}px`);
   root.style.setProperty('--gauge-stroke', `${style.thickness*80/style.size}px`); root.style.setProperty('--opacity', `${100-group.transparency}%`);
   $('group-name').textContent = group.name; $('group-name').title = group.name; $('group-name').hidden = !group.showName;
-  const ids = new Set(group.timerIds);
+  const visibleIds = group.timerIds.filter(id => timers.some(timer => timer.id === id && !timer.hidden));
+  const ids = new Set(visibleIds);
   for (const [id,row] of rows) if (!ids.has(id)) { row.node.remove(); rows.delete(id); }
-  const handles = new Set(group.timerIds.map(id => timers.find(t => t.id === id)?.item.iconHandle).filter(Boolean));
+  const handles = new Set(visibleIds.map(id => timers.find(t => t.id === id)?.item.iconHandle).filter(Boolean));
   releaseUnusedIcons(handles);
-  for (const id of group.timerIds) {
+  for (const id of visibleIds) {
     const timer = timers.find(t => t.id === id); if (!timer) continue;
     let row = rows.get(id); if (!row) { row = makeRow(timer); rows.set(id,row); }
     if (row.handle !== timer.item.iconHandle || row.name !== timer.name) { row.handle = timer.item.iconHandle; row.name = timer.name; loadIcon(row.handle); paintIcon(row); }
     row.svg.toggleAttribute('hidden', !style.gauge);
     $('timers').append(row.node);
   }
-  const count = Math.min(group.count, Math.max(1, group.timerIds.length));
+  const count = Math.min(group.count, Math.max(1, visibleIds.length));
   $('timers').style.gridAutoFlow = group.direction === 'column' ? 'column' : 'row';
   $('timers').style.gridTemplateColumns = group.direction === 'row' ? `repeat(${count},var(--cell-size))` : 'none';
   $('timers').style.gridTemplateRows = group.direction === 'column' ? `repeat(${count},auto)` : 'none';
-  $('empty').hidden = group.timerIds.length > 0;
+  $('empty').hidden = visibleIds.length > 0;
   if (selected && (!visible || !ids.has(selected))) closeMenu();
   tick(); renderNotice();
 }

@@ -38,7 +38,8 @@ function cleanTimer(timer) {
     && label(timer.name, 512) && ['item', 'tarot'].includes(timer.kind)
     && integer(timer.durationMs, MINUTE, MAX_DURATION)
     && (timer.kind !== 'tarot' || timer.durationMs === TAROT_DURATION)
-    && ['idle', 'running', 'paused'].includes(timer.status));
+    && ['idle', 'running', 'paused'].includes(timer.status)
+    && (timer.hidden === undefined || typeof timer.hidden === 'boolean'));
   let item;
   try { item = validateMetadata(timer.item); } catch { fail(); }
   require(timer.item.iconHandle === null || validIconHandle(timer.item.iconHandle));
@@ -57,7 +58,7 @@ function cleanTimer(timer) {
     && alerts.leadMinutes.every(value => integer(value, 1, Math.floor(timer.durationMs / MINUTE)))
     && new Set(alerts.leadMinutes).size === alerts.leadMinutes.length);
   return { id: timer.id, version: timer.version, item: { ...item, iconHandle: timer.item.iconHandle },
-    name: timer.name, kind: timer.kind, durationMs: timer.durationMs, status: timer.status,
+    name: timer.name, kind: timer.kind, hidden: timer.hidden ?? false, durationMs: timer.durationMs, status: timer.status,
     expiresAt: timer.expiresAt, remainingMs: timer.remainingMs, runId: timer.runId,
     alerts: { toast: alerts.toast, sound: alerts.sound, leadMinutes: [...alerts.leadMinutes] } };
 }
@@ -150,7 +151,7 @@ export function reduce(value, command, now) {
       }
       const currentPhase = phase(timer, now);
       if (command.type === 'settings') {
-        require(record(command.patch) && Object.keys(command.patch).every(key => ['name', 'durationMs', 'alerts', 'kind'].includes(key)));
+        require(record(command.patch) && Object.keys(command.patch).every(key => ['name', 'durationMs', 'alerts', 'kind', 'hidden'].includes(key)));
         if (Object.hasOwn(command.patch, 'durationMs') && command.patch.durationMs !== timer.durationMs)
           require(currentPhase === 'idle' || currentPhase === 'expired');
         Object.assign(timer, command.patch);
@@ -163,7 +164,7 @@ export function reduce(value, command, now) {
         for (const id of linked) {
           if(id === timer.id)continue;
           const other = timerById(id);
-          if(!['idle','expired'].includes(phase(other,now)))continue;
+          if(other.hidden || !['idle','expired'].includes(phase(other,now)))continue;
           other.status='running';other.expiresAt=now+other.durationMs;other.remainingMs=null;other.runId=crypto.randomUUID();other.version+=1;
         }
       } else if (command.type === 'pause') {

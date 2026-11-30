@@ -23,6 +23,7 @@ let closed = false, debounce, rowsToken = '', lastDetail = null, lastSaveResult 
 let cachedSelection = null, kindSelectionId = null;
 let registrationGroupId = null, controlSequence = 0;
 let timerDrag = null, lastMotionSettings = null, linkingId = null;
+const expandedHiddenGroups = new Set();
 let preset = null, selectedId = null, pending = false, controlsPhase = null;
 let category = '전체', adding = false, selectingPreset = 0;
 const rows = new Map(), iconUrls = new Map();
@@ -312,20 +313,30 @@ function renderTimers() {
   // 목록을 다시 그려도 설정 표면의 DOM 참조는 유지한다.
   timerControls.hidden=true;$('tab-timers').append(timerControls);$('timer-list').replaceChildren();
   for(const group of timerStore.state.groups) {const section=el('section',undefined,'timer-group');section.append(el('h3',`${group.name}${group.visible?'':' · 숨김 설정'}`));
+    const hiddenItems=group.timerIds.map(id=>timerStore.state.timers.find(t=>t.id===id)).filter(t=>t.hidden);
     for(const id of group.timerIds) {
+      if(hiddenItems.some(t=>t.id===id))continue;
       const timer=timerStore.state.timers.find(t=>t.id===id), entry=el('div',undefined,'timer-entry');entry.dataset.timerId=id;
       entry.addEventListener('contextmenu',event=>{if(event.target.closest('input,textarea'))return;event.preventDefault();if(selectedId!==id||timerControls.hidden){selectedId=id;renderControls();}});
       const header=el('div',undefined,'timer-card-heading');
       const row=button('',async()=>{const p=phase(timer,Date.now());if(p==='idle'||p==='expired')await dispatch(command(timer,'start'),'타이머를 시작했습니다.');else toggleTimerSettings(id);});row.className='timer-row';
       const icon=el('span','—','icon'),name=el('span',timer.name),time=el('strong');time.dataset.timerTime=id;const copy=el('span',undefined,'timer-copy');name.className='timer-name';name.title=timer.name;const remaining=el('span',undefined,'timer-remaining'),bar=el('span',undefined,'timer-bar'),fill=el('span');bar.setAttribute('aria-hidden','true');bar.append(fill);remaining.append(bar,time);copy.append(name,remaining);row.append(icon,copy);
       const settings=button('⋯',()=>toggleTimerSettings(id));settings.className='timer-menu';settings.setAttribute('aria-label',`${timer.name} 설정 펼치기`);settings.setAttribute('aria-expanded',String(selectedId===id));settings.setAttribute('aria-controls','timer-controls');
-      const linked=timerStore.state.startLinks.find(ids=>ids.includes(id));
-      const link=button('',()=>{selectedId=null;renderControls();linkingId=linkingId===id?null:id;renderLinks();});link.className='timer-link';link.dataset.linkTimer=id;link.setAttribute('aria-label',`${timer.name} 동시 시작 연결`);link.setAttribute('aria-pressed',String(Boolean(linked)));link.title=linked?`동시 시작 연결 · ${linked.length}개`:'동시 시작 연결';link.disabled=!timerStore.ready;
-      const chain=document.createElementNS('http://www.w3.org/2000/svg','svg');chain.setAttribute('viewBox','0 0 24 24');chain.setAttribute('aria-hidden','true');const path=document.createElementNS(chain.namespaceURI,'path');path.setAttribute('d','M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2');chain.append(path);link.append(chain);
       const quick=el('div',undefined,'timer-quick'),notice=el('div',undefined,'timer-confirmation');notice.hidden=true;
-      header.append(createDragHandle(timer,group,entry),row,quick,link,settings);entry.append(header,notice);renderQuickActions(timer,entry);section.append(entry);void attachIcon(icon,timer.item.iconHandle);
+      header.append(createDragHandle(timer,group,entry),row,quick,settings);entry.append(header,notice);renderQuickActions(timer,entry);section.append(entry);void attachIcon(icon,timer.item.iconHandle);
     }
     const add=button('＋ 아이템 추가',()=>openAdd(group.id));add.className='add-item-card';add.dataset.groupId=group.id;add.setAttribute('aria-label',`${group.name}에 아이템 추가`);add.disabled=!timerStore.ready;section.append(add);
+    if(hiddenItems.length){
+      const hiddenList=el('details',undefined,'hidden-timers');hiddenList.open=expandedHiddenGroups.has(group.id);
+      hiddenList.append(el('summary',`숨긴 항목 · ${hiddenItems.length}개`));
+      hiddenList.addEventListener('toggle',()=>{if(hiddenList.open)expandedHiddenGroups.add(group.id);else expandedHiddenGroups.delete(group.id);});
+      for(const timer of hiddenItems){const row=el('div',undefined,'hidden-timer');
+        const icon=el('span','—','icon');void attachIcon(icon,timer.item.iconHandle);
+        const restore=button('다시 표시',()=>void dispatch(command(timer,'settings',{patch:{hidden:false}})));restore.disabled=!timerStore.ready;
+        row.append(icon,el('span',timer.name),restore);hiddenList.append(row);
+      }
+      section.append(hiddenList);
+    }
     $('timer-list').append(section);
   }
   updateTimes();renderControls();renderLinks();
@@ -333,26 +344,27 @@ function renderTimers() {
 function renderLinks() {
   for(const panel of document.querySelectorAll('.link-editor'))panel.remove();
   for(const button of document.querySelectorAll('.timer-link'))button.setAttribute('aria-expanded',String(button.dataset.linkTimer===linkingId));
+  if(linkingId!==selectedId)linkingId=null;
   const timer=timerStore.state.timers.find(t=>t.id===linkingId);
   if(!timer){linkingId=null;return;}
   const entry=[...document.querySelectorAll('.timer-entry')].find(e=>e.dataset.timerId===timer.id);if(!entry)return;
   const members=timerStore.state.startLinks.find(ids=>ids.includes(timer.id))??[timer.id];
   const panel=el('section',undefined,'link-editor');panel.setAttribute('aria-label',`${timer.name} 동시 시작 연결 설정`);
-  panel.append(el('h3','함께 시작할 아이템'),el('p','대기·만료된 항목만 각자의 기본 기간으로 시작합니다. 실행 중·일시정지 항목은 유지합니다.','muted'));
+  panel.append(el('h3','함께 시작할 아이템'),el('p','대기·만료된 항목만 각자의 기본 기간으로 시작합니다. 실행 중·일시정지 항목은 유지하며, 숨긴 항목은 시작하지 않습니다.','muted'));
   const choices=el('div',undefined,'link-choices');
   for(const other of timerStore.state.timers){
     if(other.id===timer.id)continue;
     const foreign=timerStore.state.startLinks.some(ids=>ids!==members&&ids.includes(other.id));
     const row=el('label',undefined,'link-choice'),check=el('input');check.type='checkbox';check.value=other.id;check.checked=members.includes(other.id);check.disabled=foreign;
     const group=timerStore.state.groups.find(g=>g.timerIds.includes(other.id));
-    row.append(check,el('span',`${other.name} · ${group?.name??''}${foreign?' · 다른 연결에 포함':''}`));choices.append(row);
+    row.append(check,el('span',`${other.name} · ${group?.name??''}${other.hidden?' · 숨김':''}${foreign?' · 다른 연결에 포함':''}`));choices.append(row);
   }
   panel.append(choices);
   if(timerStore.state.timers.length<2)panel.append(el('p','아이템을 하나 더 등록하면 연결할 수 있습니다.','muted'));
   const save=button('연결 저장',async()=>{const ids=[...choices.querySelectorAll('input:checked')].map(input=>input.value);const result=await dispatch(command(timer,'link-start',{ids}),'동시 시작 연결을 저장했습니다.');if(result.ok){linkingId=null;renderLinks();}});
   save.disabled=!timerStore.ready;
   const unlink=button('이 항목 연결 해제',async()=>{const result=await dispatch(command(timer,'link-start',{ids:[]}),'연결을 해제했습니다.');if(result.ok){linkingId=null;renderLinks();}});unlink.disabled=members.length<2||!timerStore.ready;
-  const buttons=el('div',undefined,'link-buttons');buttons.append(save,unlink,button('닫기',()=>{linkingId=null;renderLinks();}));panel.append(buttons);entry.append(panel);
+  const buttons=el('div',undefined,'link-buttons');buttons.append(save,unlink,button('닫기',()=>{linkingId=null;renderLinks();}));panel.append(buttons);timerControls.querySelector('.timer-link')?.after(panel);
 }
 function updateTimes() {
   for(const node of document.querySelectorAll('[data-timer-time]')) {const timer=timerStore.state.timers.find(t=>t.id===node.dataset.timerTime);if(!timer)continue;const now=Date.now(),currentPhase=phase(timer,now);
@@ -364,12 +376,18 @@ function updateTimes() {
   const selected=timerStore.state.timers.find(t=>t.id===selectedId);if(selected&&phase(selected,Date.now())!==controlsPhase)renderControls();
 }
 function renderControls() {
+  if(linkingId!==selectedId)linkingId=null;
   const panel=timerControls,timer=timerStore.state.timers.find(t=>t.id===selectedId);
   const entry=[...document.querySelectorAll('.timer-entry')].find(e=>e.dataset.timerId===selectedId);
   panel.hidden=!timer||!entry;panel.replaceChildren();controlsPhase=timer?phase(timer,Date.now()):null;
   for(const card of document.querySelectorAll('.timer-entry')) {const open=Boolean(timer&&entry&&card===entry);card.classList.toggle('settings-open',open);card.querySelector('.timer-menu').setAttribute('aria-expanded',String(open));}
   if(!timer||!entry){selectedId=null;return;}
   entry.append(panel);panel.append(el('h3','타이머 설정'));
+  const linked=timerStore.state.startLinks.find(ids=>ids.includes(timer.id));
+  const link=button(linked?`동시 시작 연결 · ${linked.length}개`:'동시 시작 연결',()=>{linkingId=linkingId===timer.id?null:timer.id;renderLinks();});
+  link.className='timer-link';link.dataset.linkTimer=timer.id;link.setAttribute('aria-expanded',String(linkingId===timer.id));link.disabled=!timerStore.ready;panel.append(link);
+  const hide=button('항목 숨기기',()=>void dispatch(command(timer,'settings',{patch:{hidden:true}})));hide.disabled=!timerStore.ready;panel.append(hide);
+  panel.append(el('p','숨기면 HUD에서 사라지고 연결 시작에서 제외됩니다. 진행 중인 시간은 유지하며, 숨긴 항목에서 다시 표시할 수 있습니다.','muted'));
   if(timer.status!=='idle') {const editor=expiryInput(panel,timer);panel.append(button('시간 보정 저장',()=>{const patch=editor.read();if(patch)void dispatch(command(timer,'edit',patch));}));}
   if(timer.kind==='item'&&timer.status==='paused')panel.append(el('p','이전 버전에서 일시정지한 항목입니다. 재개 후에는 다시 일시정지할 수 없습니다.','muted'));
   const kindLabel=el('label','종류'),kind=el('select');for(const [value,text]of [['item','일반 아이템'],['tarot','타롯 · 일시정지 가능']]){const option=el('option',text);option.value=value;kind.append(option);}kind.value=timer.kind;kindLabel.append(kind);panel.append(kindLabel);
@@ -385,6 +403,7 @@ function renderControls() {
   const down=button('아래로',()=>void dispatch({type:'move',id:timer.id,expectedVersion:timer.version,targetId:group.id,index:index+1}));
   up.disabled=index===0;down.disabled=index===group.timerIds.length-1;
   panel.append(up,down,button('타이머 삭제',()=>void dispatch(command(timer,'remove'))));
+  renderLinks();
 }
 document.addEventListener('contextmenu',event=>{if(!event.target.closest('input,textarea'))event.preventDefault();});
 function compactSlider(input,min,max,step,label,unit='',onChange=()=>{}) {
