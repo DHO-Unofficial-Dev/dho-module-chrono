@@ -167,7 +167,6 @@ button.danger{color:var(--dho-host-danger,var(--ink));border-color:var(--dho-hos
 
 .timer-link{font-size:12px;margin:8px 0}.timer-link[aria-expanded=true]{color:var(--accent)}.link-editor{padding:12px;border-top:1px solid var(--line);background:var(--surface)}.link-editor h3{font-size:13px;color:var(--accent)}.link-editor p{font-size:12px;line-height:1.5}.link-choices{display:grid;gap:4px;max-height:220px;overflow:auto}.link-choice{display:flex;align-items:center;gap:8px;margin:0;padding:8px 0;font-size:12px;overflow-wrap:anywhere}.link-choice input{flex:0 0 16px;width:16px;height:16px;margin:0;accent-color:var(--accent)}.link-buttons{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.link-buttons button{font-size:12px;padding:6px 9px}
 
-.hidden-timers{margin:12px 0}.hidden-timers summary{padding:8px 0}.hidden-timer{display:flex;align-items:center;gap:8px;padding:7px 0;color:var(--muted)}.hidden-timer>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}.hidden-timer .icon{width:28px;height:28px;flex-basis:28px}.hidden-timer .icon img{max-width:28px;max-height:28px}.hidden-timer button{flex:none;padding:6px;font-size:12px}
 @media(max-width:360px){.timer-remaining{gap:4px}.timer-bar{min-width:4px}.timer-remaining strong{flex:none;overflow:visible}}
 /* 항목 설정은 작은 입력과 하나의 저장 영역으로 구성한다. */
 #timer-controls{padding:10px 12px}
@@ -191,3 +190,6 @@ button.danger{color:var(--dho-host-danger,var(--ink));border-color:var(--dho-hos
 #timer-controls .link-choice{margin:0;padding:5px 0;gap:6px}
 #timer-controls .settings-footer{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:7px;margin-top:12px}
 #timer-controls .settings-footer button{min-height:31px}
+
+.timer-title{display:flex;align-items:center;gap:5px;min-width:0;width:100%}.timer-title .timer-name{width:auto;flex:1;min-width:0}.hud-hidden-label{flex:none;font-size:9px;line-height:1.4;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:1px 3px}
+.timer-row{position:relative}.hud-hidden-label{position:absolute;left:2px;bottom:0;background:var(--raised);font-size:8px;pointer-events:none}

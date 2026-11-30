@@ -26,15 +26,15 @@ Chrono에 자주 쓰는 아이템을 등록해 두면 게임 화면의 작은 �
 
 항목의 `…`에서 이름·기간·일시정지 기능·시간 보정·동시 시작 연결을 편집하고 **저장**으로 한 번에 적용하세요. 숨기기·순서 이동·삭제는 바로 적용됩니다.
 
-숨긴 항목도 진행 중인 시간은 계속 흐릅니다. 다시 사용할 때는 패널의 **숨긴 항목**에서 복원할 수 있어요.
+숨기기는 HUD에만 적용됩니다. 패널에서는 **HUD 숨김** 표시와 함께 카드가 그대로 남아 시간 확인과 조작을 계속할 수 있어요. 다시 보려면 해당 카드의 `…`에서 **HUD에 표시**를 누르세요.
 
 ## 설치
 
 DHO Navigator **2.2.2 이상**과 **Vault** 모듈이 필요해요.
 
-[Chrono 1.1.0](https://github.com/DHO-Unofficial-Dev/dho-module-chrono/releases/tag/v1.1.0)이 공개되었습니다. 아래 순서로 설치해 주세요.
+[Chrono 1.1.1](https://github.com/DHO-Unofficial-Dev/dho-module-chrono/releases/tag/v1.1.1)이 공개되었습니다. 아래 순서로 설치해 주세요.
 
-1. [Releases](https://github.com/DHO-Unofficial-Dev/dho-module-chrono/releases)에서 `chrono-1.1.0.dho-module`을 받아 Navigator의 모듈 관리에서 설치하세요.
+1. [Releases](https://github.com/DHO-Unofficial-Dev/dho-module-chrono/releases)에서 `chrono-1.1.1.dho-module`을 받아 Navigator의 모듈 관리에서 설치하세요.
 2. [Vault](https://dhoport.app/navigator/catalog/module/app.dhoport.vault)를 설치하고 게임 폴더를 설정하세요.
 3. Chrono의 서비스 연결에서 Vault를 선택하고 **아이템 읽기**를 허용하세요.
 4. Chrono 패널을 열어 그룹 아래의 **아이템 추가**를 누르세요.
@@ -54,8 +54,8 @@ HUD는 평소에 게임 클릭을 통과시켜요. 지정한 단축키나 Naviga
 | 일시정지 아이콘 좌클릭 | 남은 시간부터 재개 |
 | 아이콘 우클릭 | 정지, 다시 시작, 만료 일시·남은 시간 보정 |
 | 패널 카드의 `…` → 동시 시작 연결 | 동시 시작 연결·해제 |
-| 패널 카드의 `…` → 항목 숨기기 | HUD에서 감추고 연결 시작에서 제외 |
-| 숨긴 항목 → 다시 표시 | 기존 설정과 순서로 복원 |
+| 패널 카드의 `…` → HUD에서 숨기기 | HUD에서 감추고 연결 시작에서 제외 |
+| 패널 카드의 `…` → HUD에 표시 | 기존 설정과 순서로 HUD에 복원 |
 | 패널 카드 왼쪽 손잡이 드래그 | 표시 순서 변경 |
 | `Ctrl+Shift+E` | Navigator의 HUD 배치 화면 열기 |
 

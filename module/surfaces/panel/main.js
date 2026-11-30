@@ -23,7 +23,6 @@ let closed = false, debounce, rowsToken = '', lastDetail = null, lastSaveResult 
 let cachedSelection = null, kindSelectionId = null;
 let registrationGroupId = null, controlSequence = 0;
 let timerDrag = null, lastMotionSettings = null;
-const expandedHiddenGroups = new Set();
 let preset = null, selectedId = null, pending = false;
 let category = '전체', adding = false, selectingPreset = 0;
 const rows = new Map(), iconUrls = new Map();
@@ -313,30 +312,17 @@ function renderTimers() {
   // 목록을 다시 그려도 설정 표면의 DOM 참조는 유지한다.
   timerControls.hidden=true;$('tab-timers').append(timerControls);$('timer-list').replaceChildren();
   for(const group of timerStore.state.groups) {const section=el('section',undefined,'timer-group');section.append(el('h3',`${group.name}${group.visible?'':' · 숨김 설정'}`));
-    const hiddenItems=group.timerIds.map(id=>timerStore.state.timers.find(t=>t.id===id)).filter(t=>t.hidden);
     for(const id of group.timerIds) {
-      if(hiddenItems.some(t=>t.id===id))continue;
-      const timer=timerStore.state.timers.find(t=>t.id===id), entry=el('div',undefined,'timer-entry');entry.dataset.timerId=id;
+      const timer=timerStore.state.timers.find(t=>t.id===id), entry=el('div',undefined,'timer-entry');entry.dataset.timerId=id;entry.dataset.hudHidden=String(timer.hidden);
       entry.addEventListener('contextmenu',event=>{if(event.target.closest('input,textarea'))return;event.preventDefault();if(selectedId!==id||timerControls.hidden){selectedId=id;renderControls();}});
       const header=el('div',undefined,'timer-card-heading');
       const row=button('',async()=>{const p=phase(timer,Date.now());if(p==='idle'||p==='expired')await dispatch(command(timer,'start'),'타이머를 시작했습니다.');else toggleTimerSettings(id);});row.className='timer-row';
-      const icon=el('span','—','icon'),name=el('span',timer.name),time=el('strong');time.dataset.timerTime=id;const copy=el('span',undefined,'timer-copy');name.className='timer-name';name.title=timer.name;const remaining=el('span',undefined,'timer-remaining'),bar=el('span',undefined,'timer-bar'),fill=el('span');bar.setAttribute('aria-hidden','true');bar.append(fill);remaining.append(bar,time);copy.append(name,remaining);row.append(icon,copy);
+      const icon=el('span','—','icon'),name=el('span',timer.name),time=el('strong');time.dataset.timerTime=id;const copy=el('span',undefined,'timer-copy');name.className='timer-name';name.title=timer.name;const remaining=el('span',undefined,'timer-remaining'),bar=el('span',undefined,'timer-bar'),fill=el('span');bar.setAttribute('aria-hidden','true');bar.append(fill);remaining.append(bar,time);const title=el('span',undefined,'timer-title');title.append(name);if(timer.hidden)title.append(el('small','HUD 숨김','hud-hidden-label'));copy.append(title,remaining);row.append(icon,copy);
       const settings=button('⋯',()=>toggleTimerSettings(id));settings.className='timer-menu';settings.setAttribute('aria-label',`${timer.name} 설정 펼치기`);settings.setAttribute('aria-expanded',String(selectedId===id));settings.setAttribute('aria-controls','timer-controls');
       const quick=el('div',undefined,'timer-quick'),notice=el('div',undefined,'timer-confirmation');notice.hidden=true;
       header.append(createDragHandle(timer,group,entry),row,quick,settings);entry.append(header,notice);renderQuickActions(timer,entry);section.append(entry);void attachIcon(icon,timer.item.iconHandle);
     }
     const add=button('＋ 아이템 추가',()=>openAdd(group.id));add.className='add-item-card';add.dataset.groupId=group.id;add.setAttribute('aria-label',`${group.name}에 아이템 추가`);add.disabled=!timerStore.ready;section.append(add);
-    if(hiddenItems.length){
-      const hiddenList=el('details',undefined,'hidden-timers');hiddenList.open=expandedHiddenGroups.has(group.id);
-      hiddenList.append(el('summary',`숨긴 항목 · ${hiddenItems.length}개`));
-      hiddenList.addEventListener('toggle',()=>{if(hiddenList.open)expandedHiddenGroups.add(group.id);else expandedHiddenGroups.delete(group.id);});
-      for(const timer of hiddenItems){const row=el('div',undefined,'hidden-timer');
-        const icon=el('span','—','icon');void attachIcon(icon,timer.item.iconHandle);
-        const restore=button('다시 표시',()=>void dispatch(command(timer,'settings',{patch:{hidden:false}})));restore.disabled=!timerStore.ready;
-        row.append(icon,el('span',timer.name),restore);hiddenList.append(row);
-      }
-      section.append(hiddenList);
-    }
     $('timer-list').append(section);
   }
   updateTimes();renderControls();
@@ -363,7 +349,7 @@ function renderControls() {
   const down=button('',()=>void dispatch({type:'move',id:timer.id,expectedVersion:timer.version,targetId:group.id,index:index+1}));
   actionIcon(up,'up','위로 이동');actionIcon(down,'down','아래로 이동');up.disabled=index===0;down.disabled=index===group.timerIds.length-1;
   order.append(up,down);
-  const hide=button('숨기기',()=>void dispatch(command(timer,'settings',{patch:{hidden:true}})));hide.title='시간과 설정을 유지하며 HUD에서 숨깁니다';toolbar.append(hide,order);panel.append(toolbar);
+  const hide=button(timer.hidden?'HUD에 표시':'HUD에서 숨기기',()=>void dispatch(command(timer,'settings',{patch:{hidden:!timer.hidden}})));hide.title=timer.hidden?'HUD에 다시 표시합니다':'시간과 설정을 유지하며 HUD에서만 숨깁니다';toolbar.append(hide,order);panel.append(toolbar);
   const name=field(panel,'이름',timer.name);name.maxLength=120;name.required=true;
   const pauseLabel=el('label',undefined,'pause-option'),pause=el('input');pause.type='checkbox';pause.checked=canPause(timer);pauseLabel.append(pause,el('span','일시정지 기능 사용'));panel.append(pauseLabel);
   const locked=!['idle','expired'].includes(phase(timer,Date.now()))||timer.kind==='tarot';
