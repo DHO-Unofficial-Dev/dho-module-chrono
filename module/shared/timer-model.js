@@ -39,7 +39,8 @@ function cleanTimer(timer) {
     && integer(timer.durationMs, MINUTE, MAX_DURATION)
     && (timer.kind !== 'tarot' || timer.durationMs === TAROT_DURATION)
     && ['idle', 'running', 'paused'].includes(timer.status)
-    && (timer.hidden === undefined || typeof timer.hidden === 'boolean'));
+    && (timer.hidden === undefined || typeof timer.hidden === 'boolean')
+    && (timer.pauseEnabled === undefined || typeof timer.pauseEnabled === 'boolean'));
   let item;
   try { item = validateMetadata(timer.item); } catch { fail(); }
   require(timer.item.iconHandle === null || validIconHandle(timer.item.iconHandle));
@@ -58,10 +59,12 @@ function cleanTimer(timer) {
     && alerts.leadMinutes.every(value => integer(value, 1, Math.floor(timer.durationMs / MINUTE)))
     && new Set(alerts.leadMinutes).size === alerts.leadMinutes.length);
   return { id: timer.id, version: timer.version, item: { ...item, iconHandle: timer.item.iconHandle },
+    ...(timer.pauseEnabled === undefined ? {} : {pauseEnabled: timer.pauseEnabled}),
     name: timer.name, kind: timer.kind, hidden: timer.hidden ?? false, durationMs: timer.durationMs, status: timer.status,
     expiresAt: timer.expiresAt, remainingMs: timer.remainingMs, runId: timer.runId,
     alerts: { toast: alerts.toast, sound: alerts.sound, leadMinutes: [...alerts.leadMinutes] } };
 }
+export function canPause(timer) { return timer.pauseEnabled ?? timer.kind === 'tarot'; }
 export function createState() {
   return { schemaVersion: 1, groups: [{ id: DEFAULT_GROUP_ID, name: '기본 그룹', visible: true,
     showName: true, transparency: 12, direction: 'row', menuDirection: 'bottom', count: 4, timerIds: [] }],
@@ -118,6 +121,15 @@ export function reduce(value, command, now) {
   const timerById = id => { const timer = state.timers.find(timer => timer.id === id); require(timer); return timer; };
   const detach = id => { for (const group of state.groups) group.timerIds = group.timerIds.filter(entry => entry !== id); };
   switch (command.type) {
+    case 'configure': {
+      const timer=timerById(command.id);
+      if(command.expectedVersion!==timer.version)fail('timer-conflict');
+      let next=reduce(state,{type:'settings',id:timer.id,expectedVersion:timer.version,patch:command.patch},now);
+      const apply=(type,extra)=>{next=reduce(next,{type,id:timer.id,expectedVersion:next.timers.find(t=>t.id===timer.id).version,...extra},now);};
+      if(command.time!==undefined){require(record(command.time)&&Object.keys(command.time).every(k=>['expiresAt','remainingMs'].includes(k)));apply('edit',command.time);}
+      if(command.linkedIds!==undefined)apply('link-start',{ids:command.linkedIds});
+      return next;
+    }
     case 'link-start': {
       const timer = timerById(command.id);
       if (command.expectedVersion !== timer.version) fail('timer-conflict');
@@ -151,7 +163,7 @@ export function reduce(value, command, now) {
       }
       const currentPhase = phase(timer, now);
       if (command.type === 'settings') {
-        require(record(command.patch) && Object.keys(command.patch).every(key => ['name', 'durationMs', 'alerts', 'kind', 'hidden'].includes(key)));
+        require(record(command.patch) && Object.keys(command.patch).every(key => ['name', 'durationMs', 'alerts', 'kind', 'hidden', 'pauseEnabled'].includes(key)));
         if (Object.hasOwn(command.patch, 'durationMs') && command.patch.durationMs !== timer.durationMs)
           require(currentPhase === 'idle' || currentPhase === 'expired');
         Object.assign(timer, command.patch);
@@ -168,7 +180,7 @@ export function reduce(value, command, now) {
           other.status='running';other.expiresAt=now+other.durationMs;other.remainingMs=null;other.runId=crypto.randomUUID();other.version+=1;
         }
       } else if (command.type === 'pause') {
-        require(currentPhase === 'running' && timer.kind === 'tarot');
+        require(currentPhase === 'running' && canPause(timer));
         timer.remainingMs = Math.min(timer.durationMs, remainingMs(timer, now));
         timer.status = 'paused'; timer.expiresAt = null;
       } else if (command.type === 'resume') {

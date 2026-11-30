@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { storage, surface, actions } from '@dho/sdk';
 import { TimerStore } from '../../shared/timer-store.js';
-import { phase, remainingMs, formatRemaining } from '../../shared/timer-model.js';
+import { phase, remainingMs, formatRemaining, canPause } from '../../shared/timer-model.js';
 import { renderTimeLabel, fitTimeLabel } from '../../shared/time-label.js';
 import { expiryInput } from '../../shared/expiry-input.js';
 import { createBlobReader } from '../../shared/blob-reader.js';
@@ -146,7 +146,7 @@ function makeRow(timer) {
     if (!current || !store.ready || pending) return;
     const currentPhase=phase(current,Date.now());
     if(selected)closeMenu();
-    if(currentPhase==='running'&&current.kind!=='tarot'){openMenu(current.id);return;}
+    if(currentPhase==='running'&&!canPause(current)){openMenu(current.id);return;}
     void act(current.id,['idle','expired'].includes(currentPhase)?'start':currentPhase==='paused'?'resume':'pause');
   });
   node.className = 'timer';
@@ -209,7 +209,7 @@ function tick() {
     if(!store.state.groups[0].visible||document.hidden||reducedMotion.matches||store.state.style.motion===false)row.pendingMotion=null;
     row.runId=timer.runId;row.node.dataset.phase = current; row.node.disabled = !store.ready || pending;
     row.node.title = `${timer.name} · ${label}${current === 'paused' ? ' · 일시정지' : ''}`;
-    row.node.setAttribute('aria-label', `${row.node.title} · ${['idle','expired'].includes(current) ? '시작' : current==='paused'?'재개':timer.kind==='tarot'?'일시정지':'메뉴'} · 우클릭으로 메뉴`);
+    row.node.setAttribute('aria-label', `${row.node.title} · ${['idle','expired'].includes(current) ? '시작' : current==='paused'?'재개':canPause(timer)?'일시정지':'메뉴'} · 우클릭으로 메뉴`);
     renderTimeLabel(row.label,label);
     fitTimeLabel(row.label,store.state.style.size+store.state.style.gap,store.state.style.timeSize);
     row.gauge.setAttribute('stroke-dasharray', `${Math.min(100,remainingMs(timer,now)/timer.durationMs*100)} 100`);
@@ -278,7 +278,7 @@ function updateMenu() {
   if (!timer) { closeMenu(); return; }
   const current = phase(timer,Date.now());
   $('menu-title').textContent = timer.name; menuTime.textContent = `${formatRemaining(timer,Date.now())}${current === 'paused' ? ' · 일시정지' : ''}`;
-  pauseButton.hidden = current!=='paused' && (timer.kind!=='tarot' || current!=='running');
+  pauseButton.hidden = current!=='paused' && (!canPause(timer) || current!=='running');
   pauseButton.textContent = current === 'paused' ? '재개' : '일시정지';
   startButton.textContent = ['idle','expired'].includes(current) ? '시작' : '다시 시작';
   for (const node of $('menu').querySelectorAll('button,input')) node.disabled = pending || !store.ready;

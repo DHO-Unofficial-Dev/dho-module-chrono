@@ -169,3 +169,25 @@ button.danger{color:var(--dho-host-danger,var(--ink));border-color:var(--dho-hos
 
 .hidden-timers{margin:12px 0}.hidden-timers summary{padding:8px 0}.hidden-timer{display:flex;align-items:center;gap:8px;padding:7px 0;color:var(--muted)}.hidden-timer>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}.hidden-timer .icon{width:28px;height:28px;flex-basis:28px}.hidden-timer .icon img{max-width:28px;max-height:28px}.hidden-timer button{flex:none;padding:6px;font-size:12px}
 @media(max-width:360px){.timer-remaining{gap:4px}.timer-bar{min-width:4px}.timer-remaining strong{flex:none;overflow:visible}}
+/* 항목 설정은 작은 입력과 하나의 저장 영역으로 구성한다. */
+#timer-controls{padding:10px 12px}
+#timer-controls button{min-height:28px;padding:4px 8px;font-size:12px;border-radius:5px}
+#timer-controls input,#timer-controls select{font-size:12px;padding:5px 7px;margin-top:4px;border-radius:5px}
+#timer-controls label{font-size:12px;margin:9px 0 4px}
+#timer-controls .settings-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+#timer-controls .settings-order{display:flex;gap:5px}
+#timer-controls .settings-order button,#timer-controls .settings-footer .danger{display:grid;place-items:center}
+#timer-controls svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#timer-controls .pause-option{display:flex;align-items:center;gap:7px;margin:10px 0}
+#timer-controls input[type=checkbox]{width:14px;height:14px;flex:none;margin:0;accent-color:var(--accent)}
+#timer-controls .duration-editor,#timer-controls .expiry-editor{margin:8px 0;padding:6px;min-width:0}
+#timer-controls legend{font-size:11px}
+#timer-controls .duration-grid label{margin:0}
+#timer-controls .duration-grid input{padding:3px 0;margin:0}
+#timer-controls .expiry-hint{font-size:11px;margin-top:5px}
+#timer-controls .settings-links{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}
+#timer-controls .settings-links summary{font-size:12px;padding:3px 0}
+#timer-controls .settings-links p{font-size:11px;margin-top:5px}
+#timer-controls .link-choice{margin:0;padding:5px 0;gap:6px}
+#timer-controls .settings-footer{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:7px;margin-top:12px}
+#timer-controls .settings-footer button{min-height:31px}

@@ -3,7 +3,7 @@ import { services, storage, actions } from '@dho/sdk';
 import { removeCachedItem } from '../../shared/cache-control.js';
 import { ItemStore } from '../../shared/item-store.js';
 import { TimerStore } from '../../shared/timer-store.js';
-import { remainingMs, phase, formatRemaining } from '../../shared/timer-model.js';
+import { remainingMs, phase, formatRemaining, canPause } from '../../shared/timer-model.js';
 import { renderTimeLabel, fitTimeLabel } from '../../shared/time-label.js';
 import { expiryInput } from '../../shared/expiry-input.js';
 import { suggestedTimerKind } from '../../shared/timer-kind.js';
@@ -22,9 +22,9 @@ const timerControls = $('timer-controls');
 let closed = false, debounce, rowsToken = '', lastDetail = null, lastSaveResult = null, registerButton = null;
 let cachedSelection = null, kindSelectionId = null;
 let registrationGroupId = null, controlSequence = 0;
-let timerDrag = null, lastMotionSettings = null, linkingId = null;
+let timerDrag = null, lastMotionSettings = null;
 const expandedHiddenGroups = new Set();
-let preset = null, selectedId = null, pending = false, controlsPhase = null;
+let preset = null, selectedId = null, pending = false;
 let category = '전체', adding = false, selectingPreset = 0;
 const rows = new Map(), iconUrls = new Map();
 const blobReader = createBlobReader(storage);
@@ -218,7 +218,7 @@ function renderRuntime() {
   $('save-motion').disabled=!timerStore.ready;
 }
 function actionIcon(control, kind, label) {
-  const paths={pause:'M6 4v16M18 4v16',stop:'M5 5h14v14H5z',play:'m7 4 13 8-13 8z',restart:'M4 9a8 8 0 1 1 0 6M4 3v6h6'};
+  const paths={up:'m5 14 7-7 7 7',down:'m5 10 7 7 7-7',trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',pause:'M6 4v16M18 4v16',stop:'M5 5h14v14H5z',play:'m7 4 13 8-13 8z',restart:'M4 9a8 8 0 1 1 0 6M4 3v6h6'};
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',paths[kind]);svg.append(path);control.replaceChildren(svg);control.title=label;control.setAttribute('aria-label',label);
 }
@@ -228,7 +228,7 @@ function renderQuickActions(timer, entry) {
   {
     const pause=button(currentPhase==='paused'?'재개':'일시정지',()=>void dispatch(command(timer,currentPhase==='paused'?'resume':'pause')));
     actionIcon(pause,currentPhase==='paused'?'play':'pause',currentPhase==='paused'?'재개':'일시정지');
-    pause.disabled=!['running','paused'].includes(currentPhase)||!timerStore.ready;if(timer.kind==='tarot'||currentPhase==='paused')actions.append(pause);
+    pause.disabled=!['running','paused'].includes(currentPhase)||!timerStore.ready;if(canPause(timer)||currentPhase==='paused')actions.append(pause);
   }
   const stop=button('정지',()=>void dispatch(command(timer,'stop')));actionIcon(stop,'stop','정지');stop.disabled=currentPhase==='idle'||!timerStore.ready;
   const start=button(currentPhase==='idle'?'시작':'다시 시작',()=>{
@@ -237,7 +237,7 @@ function renderQuickActions(timer, entry) {
     notice.append(button('다시 시작 확인',()=>void dispatch(command(timer,'start'))),button('취소',()=>{notice.hidden=true;actions.querySelector('[data-timer-action="start"]')?.focus();}));notice.hidden=false;
   });actionIcon(start,currentPhase==='idle'?'play':'restart',currentPhase==='idle'?'시작':'다시 시작');start.dataset.timerAction='start';start.disabled=!timerStore.ready;actions.append(stop,start);
 }
-function toggleTimerSettings(id) {linkingId=null;renderLinks();selectedId=selectedId===id?null:id;renderControls();}
+function toggleTimerSettings(id) {selectedId=selectedId===id?null:id;renderControls();}
 function clearDragIndicators() {
   for(const entry of document.querySelectorAll('.timer-entry[data-drop-position]')) delete entry.dataset.dropPosition;
 }
@@ -339,32 +339,7 @@ function renderTimers() {
     }
     $('timer-list').append(section);
   }
-  updateTimes();renderControls();renderLinks();
-}
-function renderLinks() {
-  for(const panel of document.querySelectorAll('.link-editor'))panel.remove();
-  for(const button of document.querySelectorAll('.timer-link'))button.setAttribute('aria-expanded',String(button.dataset.linkTimer===linkingId));
-  if(linkingId!==selectedId)linkingId=null;
-  const timer=timerStore.state.timers.find(t=>t.id===linkingId);
-  if(!timer){linkingId=null;return;}
-  const entry=[...document.querySelectorAll('.timer-entry')].find(e=>e.dataset.timerId===timer.id);if(!entry)return;
-  const members=timerStore.state.startLinks.find(ids=>ids.includes(timer.id))??[timer.id];
-  const panel=el('section',undefined,'link-editor');panel.setAttribute('aria-label',`${timer.name} 동시 시작 연결 설정`);
-  panel.append(el('h3','함께 시작할 아이템'),el('p','대기·만료된 항목만 각자의 기본 기간으로 시작합니다. 실행 중·일시정지 항목은 유지하며, 숨긴 항목은 시작하지 않습니다.','muted'));
-  const choices=el('div',undefined,'link-choices');
-  for(const other of timerStore.state.timers){
-    if(other.id===timer.id)continue;
-    const foreign=timerStore.state.startLinks.some(ids=>ids!==members&&ids.includes(other.id));
-    const row=el('label',undefined,'link-choice'),check=el('input');check.type='checkbox';check.value=other.id;check.checked=members.includes(other.id);check.disabled=foreign;
-    const group=timerStore.state.groups.find(g=>g.timerIds.includes(other.id));
-    row.append(check,el('span',`${other.name} · ${group?.name??''}${other.hidden?' · 숨김':''}${foreign?' · 다른 연결에 포함':''}`));choices.append(row);
-  }
-  panel.append(choices);
-  if(timerStore.state.timers.length<2)panel.append(el('p','아이템을 하나 더 등록하면 연결할 수 있습니다.','muted'));
-  const save=button('연결 저장',async()=>{const ids=[...choices.querySelectorAll('input:checked')].map(input=>input.value);const result=await dispatch(command(timer,'link-start',{ids}),'동시 시작 연결을 저장했습니다.');if(result.ok){linkingId=null;renderLinks();}});
-  save.disabled=!timerStore.ready;
-  const unlink=button('이 항목 연결 해제',async()=>{const result=await dispatch(command(timer,'link-start',{ids:[]}),'연결을 해제했습니다.');if(result.ok){linkingId=null;renderLinks();}});unlink.disabled=members.length<2||!timerStore.ready;
-  const buttons=el('div',undefined,'link-buttons');buttons.append(save,unlink,button('닫기',()=>{linkingId=null;renderLinks();}));panel.append(buttons);timerControls.querySelector('.timer-link')?.after(panel);
+  updateTimes();renderControls();
 }
 function updateTimes() {
   for(const node of document.querySelectorAll('[data-timer-time]')) {const timer=timerStore.state.timers.find(t=>t.id===node.dataset.timerTime);if(!timer)continue;const now=Date.now(),currentPhase=phase(timer,now);
@@ -373,37 +348,50 @@ function updateTimes() {
     entry.querySelector('.timer-bar>span').style.width=`${ratio*100}%`;
     entry.querySelector('.timer-remaining').title=currentPhase==='idle'?'시작 전':`${node.title} · 기본 기간의 ${Math.round(ratio*100)}% 남음`;
     if(entry.dataset.phase!==currentPhase)renderQuickActions(timer,entry);}
-  const selected=timerStore.state.timers.find(t=>t.id===selectedId);if(selected&&phase(selected,Date.now())!==controlsPhase)renderControls();
+
 }
 function renderControls() {
-  if(linkingId!==selectedId)linkingId=null;
   const panel=timerControls,timer=timerStore.state.timers.find(t=>t.id===selectedId);
   const entry=[...document.querySelectorAll('.timer-entry')].find(e=>e.dataset.timerId===selectedId);
-  panel.hidden=!timer||!entry;panel.replaceChildren();controlsPhase=timer?phase(timer,Date.now()):null;
+  panel.hidden=!timer||!entry;panel.replaceChildren();
   for(const card of document.querySelectorAll('.timer-entry')) {const open=Boolean(timer&&entry&&card===entry);card.classList.toggle('settings-open',open);card.querySelector('.timer-menu').setAttribute('aria-expanded',String(open));}
   if(!timer||!entry){selectedId=null;return;}
-  entry.append(panel);panel.append(el('h3','타이머 설정'));
-  const linked=timerStore.state.startLinks.find(ids=>ids.includes(timer.id));
-  const link=button(linked?`동시 시작 연결 · ${linked.length}개`:'동시 시작 연결',()=>{linkingId=linkingId===timer.id?null:timer.id;renderLinks();});
-  link.className='timer-link';link.dataset.linkTimer=timer.id;link.setAttribute('aria-expanded',String(linkingId===timer.id));link.disabled=!timerStore.ready;panel.append(link);
-  const hide=button('항목 숨기기',()=>void dispatch(command(timer,'settings',{patch:{hidden:true}})));hide.disabled=!timerStore.ready;panel.append(hide);
-  panel.append(el('p','숨기면 HUD에서 사라지고 연결 시작에서 제외됩니다. 진행 중인 시간은 유지하며, 숨긴 항목에서 다시 표시할 수 있습니다.','muted'));
-  if(timer.status!=='idle') {const editor=expiryInput(panel,timer);panel.append(button('시간 보정 저장',()=>{const patch=editor.read();if(patch)void dispatch(command(timer,'edit',patch));}));}
-  if(timer.kind==='item'&&timer.status==='paused')panel.append(el('p','이전 버전에서 일시정지한 항목입니다. 재개 후에는 다시 일시정지할 수 없습니다.','muted'));
-  const kindLabel=el('label','종류'),kind=el('select');for(const [value,text]of [['item','일반 아이템'],['tarot','타롯 · 일시정지 가능']]){const option=el('option',text);option.value=value;kind.append(option);}kind.value=timer.kind;kindLabel.append(kind);panel.append(kindLabel);
-  const kindSave=button('종류 저장',()=>{const next=kind.value;void dispatch(command(timer,'settings',{patch:{kind:next,...(next==='tarot'?{durationMs:10800000,alerts:{...timer.alerts,leadMinutes:timer.alerts.leadMinutes.filter(v=>v<=180)}}:{})}}));});
-  const updateKind=()=>{kindSave.disabled=kind.value==='tarot'&&timer.durationMs!==10800000&&!['idle','expired'].includes(phase(timer,Date.now()));};kind.addEventListener('change',updateKind);updateKind();panel.append(kindSave,el('p','타롯은 3시간입니다. 다른 기간으로 실행 중인 항목은 정지 후 타롯으로 바꿀 수 있습니다.','muted'));
-  const name=field(panel,'별명',timer.name);name.maxLength=120;
-  const locked=timer.status!=='idle'||timer.kind==='tarot';
+  entry.append(panel);
+  const group=timerStore.state.groups.find(g=>g.timerIds.includes(timer.id)),index=group.timerIds.indexOf(timer.id);
+  const toolbar=el('div',undefined,'settings-toolbar'),order=el('div',undefined,'settings-order');
+  const up=button('',()=>void dispatch({type:'move',id:timer.id,expectedVersion:timer.version,targetId:group.id,index:index-1}));
+  const down=button('',()=>void dispatch({type:'move',id:timer.id,expectedVersion:timer.version,targetId:group.id,index:index+1}));
+  actionIcon(up,'up','위로 이동');actionIcon(down,'down','아래로 이동');up.disabled=index===0;down.disabled=index===group.timerIds.length-1;
+  order.append(up,down);
+  const hide=button('숨기기',()=>void dispatch(command(timer,'settings',{patch:{hidden:true}})));hide.title='시간과 설정을 유지하며 HUD에서 숨깁니다';toolbar.append(hide,order);panel.append(toolbar);
+  const name=field(panel,'이름',timer.name);name.maxLength=120;name.required=true;
+  const pauseLabel=el('label',undefined,'pause-option'),pause=el('input');pause.type='checkbox';pause.checked=canPause(timer);pauseLabel.append(pause,el('span','일시정지 기능 사용'));panel.append(pauseLabel);
+  const locked=!['idle','expired'].includes(phase(timer,Date.now()))||timer.kind==='tarot';
   const duration=durationInput(panel,'기본 기간',timer.durationMs,{minimum:60000,disabled:locked});
-  panel.append(button('이름·기간 저장',()=>{const ms=locked?timer.durationMs:duration.read();if(ms===null)return;void dispatch(command(timer,'settings',{patch:{name:name.value.trim(),...(locked?{}:{durationMs:ms})}}));}));
-  const group=timerStore.state.groups.find(g=>g.timerIds.includes(timer.id));
-  const index=group.timerIds.indexOf(timer.id);
-  const up=button('위로',()=>void dispatch({type:'move',id:timer.id,expectedVersion:timer.version,targetId:group.id,index:index-1}));
-  const down=button('아래로',()=>void dispatch({type:'move',id:timer.id,expectedVersion:timer.version,targetId:group.id,index:index+1}));
-  up.disabled=index===0;down.disabled=index===group.timerIds.length-1;
-  panel.append(up,down,button('타이머 삭제',()=>void dispatch(command(timer,'remove'))));
-  renderLinks();
+  let timeDirty=false;
+  const editor=timer.status!=='idle'?expiryInput(panel,timer):null;
+  if(editor){editor.element.addEventListener('input',()=>{timeDirty=true;});editor.element.addEventListener('change',()=>{timeDirty=true;});editor.element.addEventListener('click',event=>{if(event.target.closest('.expiry-quick button'))timeDirty=true;});}
+  const members=timerStore.state.startLinks.find(ids=>ids.includes(timer.id))??[timer.id];
+  const links=el('details',undefined,'settings-links'),summary=el('summary',members.length>1?`동시 시작 연결 · ${members.length}개`:'동시 시작 연결'),choices=el('div',undefined,'link-choices');
+  links.append(summary,el('p','대기·만료 항목만 함께 시작합니다. 숨긴 항목은 제외합니다.','muted'));
+  for(const other of timerStore.state.timers){
+    if(other.id===timer.id)continue;
+    const foreign=timerStore.state.startLinks.some(ids=>ids!==members&&ids.includes(other.id));
+    const row=el('label',undefined,'link-choice'),check=el('input');check.type='checkbox';check.value=other.id;check.checked=members.includes(other.id);check.disabled=foreign;
+    row.append(check,el('span',`${other.name}${other.hidden?' · 숨김':''}${foreign?' · 다른 연결에 포함':''}`));choices.append(row);
+  }
+  links.append(choices);if(timerStore.state.timers.length<2)links.append(el('p','다른 항목을 등록하면 연결할 수 있습니다.','muted'));panel.append(links);
+  const footer=el('div',undefined,'settings-footer');
+  const save=button('저장',async()=>{
+    name.setCustomValidity(name.value.trim()?'':'이름을 입력하세요.');if(!name.reportValidity())return;
+    const durationMs=locked?timer.durationMs:duration.read();if(durationMs===null)return;
+    let time;if(timeDirty){editor.setMaximum(durationMs);time=editor.read();if(!time)return;}
+    const ids=[...choices.querySelectorAll('input:checked')].map(input=>input.value),old=members.filter(id=>id!==timer.id);
+    const linkChanged=ids.length!==old.length||ids.some(id=>!old.includes(id));
+    await dispatch(command(timer,'configure',{patch:{name:name.value.trim(),durationMs,pauseEnabled:pause.checked},...(time?{time}:{}),...(linkChanged?{linkedIds:ids}:{})}));
+  });save.className='primary';
+  const remove=button('',()=>void dispatch(command(timer,'remove')));actionIcon(remove,'trash','타이머 삭제');remove.className='danger';footer.append(save,remove);panel.append(footer);
+  if(!timerStore.ready)for(const control of panel.querySelectorAll('button,input,select'))control.disabled=true;
 }
 document.addEventListener('contextmenu',event=>{if(!event.target.closest('input,textarea'))event.preventDefault();});
 function compactSlider(input,min,max,step,label,unit='',onChange=()=>{}) {
