@@ -84,3 +84,6 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .expiry-editor select,.expiry-editor input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:5px 3px}
 
 .edit .expiry-editor .expiry-date,.expiry-editor .expiry-date{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}.edit .expiry-editor .expiry-quick,.expiry-editor .expiry-quick{display:flex;gap:6px}.expiry-editor .expiry-quick button{min-width:0;white-space:nowrap;margin:0}.expiry-editor select{margin-top:0}
+
+/* 단축키로 옮긴 첫 포커스만 생략하고 직접 키보드 조작은 표시한다. */
+button[data-shortcut-focus="true"]:focus-visible{outline:none}

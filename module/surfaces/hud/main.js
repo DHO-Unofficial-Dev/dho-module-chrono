@@ -306,11 +306,28 @@ document.addEventListener('keydown',stopMotion,true);
 document.addEventListener('visibilitychange',()=>{stopMotion();for(const row of rows.values())row.pendingMotion=null;tick();});
 reducedMotion.addEventListener('change',()=>{stopMotion();tick();});
 void motionPreview.start();
+let shortcutFocusTarget = null;
+function clearShortcutFocus() {
+  shortcutFocusTarget?.removeAttribute('data-shortcut-focus');
+  shortcutFocusTarget = null;
+}
+document.addEventListener('keydown', clearShortcutFocus, true);
+document.addEventListener('pointerdown', clearShortcutFocus, true);
+document.addEventListener('focusout', event => {
+  if (event.target === shortcutFocusTarget) clearShortcutFocus();
+});
+window.addEventListener('blur', clearShortcutFocus);
 let stopActions = null;
 void actions.subscribe(invocation => {
   if (closed || invocation.actionId !== 'focus-hud') return;
   const target = !$('menu').hidden ? $('menu').querySelector('button:not(:disabled)') : $('timers').querySelector('button:not(:disabled)');
-  target?.focus();
+  clearShortcutFocus();
+  if (target) {
+    shortcutFocusTarget = target;
+    target.setAttribute('data-shortcut-focus', 'true');
+    target.focus({ preventScroll: true });
+    if (document.activeElement !== target) clearShortcutFocus();
+  }
 }).then(stop => { if (closed) stop(); else stopActions = stop; }).catch(() => {
   if (!closed) notice('HUD 단축키 연결에 실패했습니다. HUD를 다시 열어 주세요.');
 });
